@@ -28,3 +28,61 @@ test("SDK offers to install a missing tool", async () => {
   expect(result.Results[0].Title).toBe("i18n:missing_ytdlp")
   expect(api.RegisterPluginTool).toHaveBeenCalled()
 })
+
+test("marks update command restorable for bindings and restores it", async () => {
+  const { promises: fs } = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wox-vd-restore-"))
+  const ytdlpName = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp"
+  const ytdlpPath = path.join(dir, ytdlpName)
+  await fs.writeFile(ytdlpPath, "")
+  const ctx = {} as Context
+  const api = {
+    GetCacheFolder: jest.fn().mockResolvedValue(dir),
+    RegisterPluginTool: jest.fn().mockResolvedValue({}),
+    GetSetting: jest.fn().mockResolvedValue("")
+  } as unknown as PublicAPI
+  try {
+    await plugin.init(ctx, { API: api, PluginDirectory: dir })
+    const result = await plugin.query(ctx, { Command: "update", Search: "" } as Query)
+    if (Array.isArray(result)) throw new Error("Expected QueryResponse")
+    expect(result.Results[0].IdentityKey).toBe("videodownloader:command:update")
+    expect(result.Results[0].Restore).toEqual({
+      ExcludeFromHomepage: true,
+      Data: { kind: "command", command: "update" }
+    })
+
+    if (!plugin.restoreQueryResult) throw new Error("Expected restoreQueryResult")
+    const restored = await plugin.restoreQueryResult(ctx, {
+      IdentityKey: "videodownloader:command:update",
+      Data: { kind: "command", command: "update" },
+      Title: "i18n:update_ytdlp",
+      SubTitle: ytdlpPath,
+      Icon: result.Results[0].Icon,
+      Env: {} as Query["Env"]
+    })
+    expect(restored?.Title).toBe("i18n:update_ytdlp")
+    expect(restored?.SubTitle).toBe(ytdlpPath)
+    expect(restored?.Actions).toHaveLength(1)
+
+    await fs.rm(ytdlpPath)
+    const originalPath = process.env.PATH
+    process.env.PATH = ""
+    try {
+      const missing = await plugin.restoreQueryResult(ctx, {
+        IdentityKey: "videodownloader:command:update",
+        Data: { kind: "command", command: "update" },
+        Title: "i18n:update_ytdlp",
+        SubTitle: ytdlpPath,
+        Icon: result.Results[0].Icon,
+        Env: {} as Query["Env"]
+      })
+      expect(missing).toBeNull()
+    } finally {
+      process.env.PATH = originalPath
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})

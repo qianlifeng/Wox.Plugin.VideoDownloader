@@ -4,7 +4,7 @@ import * as path from "node:path"
 import * as os from "node:os"
 import { promisify } from "node:util"
 import { randomUUID } from "node:crypto"
-import { Context, Plugin, PublicAPI, Query, QueryResponse, Result, ResultAction, WoxImage } from "@wox-launcher/wox-plugin"
+import { Context, Plugin, PublicAPI, Query, QueryResponse, RestoreQueryResultRequest, Result, ResultAction, WoxImage } from "@wox-launcher/wox-plugin"
 import { icons } from "./icons"
 import { dependencyResult } from "./dependencies"
 
@@ -354,6 +354,37 @@ export function formatResults(
 const readyResults = new Map<string, QueryResponse>()
 let pendingQuery: ReturnType<typeof setTimeout> | undefined
 
+function buildUpdateResult(ytdlp: string): Result {
+  return {
+    IdentityKey: "videodownloader:command:update",
+    Title: "i18n:update_ytdlp",
+    SubTitle: ytdlp,
+    Icon: logo,
+    Restore: {
+      ExcludeFromHomepage: true,
+      Data: {
+        kind: "command",
+        command: "update"
+      }
+    },
+    Actions: [
+      action("i18n:update_ytdlp", icons.execute, async c => {
+        const currentYtdlp = await tool("yt-dlp")
+        if (!currentYtdlp) {
+          await api.Notify(c, await api.GetTranslation(c, "missing_ytdlp"))
+          return
+        }
+        try {
+          await exec(currentYtdlp, ["-U"])
+          await api.Notify(c, await api.GetTranslation(c, "ytdlp_updated"))
+        } catch (e) {
+          await api.Notify(c, `yt-dlp: ${String(e)}`)
+        }
+      })
+    ]
+  }
+}
+
 async function resolveQuery(ctx: Context, q: Query): Promise<QueryResponse> {
   const s = await settings(ctx),
     ytdlp = await tool("yt-dlp"),
@@ -361,18 +392,7 @@ async function resolveQuery(ctx: Context, q: Query): Promise<QueryResponse> {
   if (!ytdlp) return { Results: [dependencyResult("yt-dlp", api, cacheFolder, logo)] }
   if (q.Command === "update" || q.Search.trim() === "update")
     return {
-      Results: [
-        message("i18n:update_ytdlp", ytdlp, [
-          action("i18n:update_ytdlp", icons.execute, async c => {
-            try {
-              await exec(ytdlp, ["-U"])
-              await api.Notify(c, await api.GetTranslation(c, "ytdlp_updated"))
-            } catch (e) {
-              await api.Notify(c, `yt-dlp: ${String(e)}`)
-            }
-          })
-        ])
-      ]
+      Results: [buildUpdateResult(ytdlp)]
     }
   if (!q.Search.trim() && !q.Command) {
     const results = [message("i18n:hint_title", "i18n:hint_usage", [action("i18n:open_folder", icons.folder, async () => open(expand(s.download_path || path.join(os.homedir(), "Downloads"))))])]
@@ -500,5 +520,13 @@ export const plugin: Plugin = {
       })().catch(error => api.Log(ctx, "Error", String(error)))
     }, 150)
     return { Results: [loading] }
+  },
+  restoreQueryResult: async (_ctx, request: RestoreQueryResultRequest): Promise<Result | null> => {
+    if (request.Data.kind === "command" && request.Data.command === "update") {
+      const ytdlp = await tool("yt-dlp")
+      if (!ytdlp) return null
+      return buildUpdateResult(ytdlp)
+    }
+    return null
   }
 }
