@@ -94,7 +94,9 @@ async function probe(url: string, ytdlp: string, s: Settings): Promise<Info> {
   if (cached && Date.now() - cached.time < 1800000) return cached.info
   let task = pending.get(key)
   if (!task) {
-    task = exec(ytdlp, ["--dump-single-json", "--no-playlist", "--no-warnings", ...baseArgs(s), "--", url], { maxBuffer: 30 * 1024 * 1024, timeout: 120000 })
+    // On Windows, yt-dlp may write format checks to the Node host's read-only working directory.
+    const args = ["--dump-single-json", "--no-playlist", "--no-warnings", "--paths", `temp:${cacheFolder || os.tmpdir()}`, ...baseArgs(s), "--", url]
+    task = exec(ytdlp, args, { maxBuffer: 30 * 1024 * 1024, timeout: 120000 })
       .then(({ stdout }) => {
         const info = JSON.parse(stdout) as Info
         cache.set(key, { time: Date.now(), info })

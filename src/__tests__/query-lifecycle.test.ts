@@ -3,22 +3,20 @@ import * as os from "node:os"
 import * as path from "node:path"
 import { Context, PublicAPI, Query } from "@wox-launcher/wox-plugin"
 
-let probeError = false
-jest.mock("node:child_process", () => {
-  const execFile = Object.assign(jest.fn(), {
-    [Symbol.for("nodejs.util.promisify.custom")]: async () => {
-      await new Promise(resolve => setTimeout(resolve, 20))
-      if (probeError) throw new Error("probe failed")
-      return { stdout: JSON.stringify({ title: "Sample", duration: 65, formats: [{ format_id: "v", vcodec: "h264", acodec: "aac", height: 720 }] }), stderr: "" }
-    }
-  })
-  return { execFile, spawn: jest.fn() }
-})
+const mockProbe = jest.fn()
+jest.mock("node:child_process", () => ({
+  execFile: Object.assign(jest.fn(), { [Symbol.for("nodejs.util.promisify.custom")]: mockProbe }),
+  spawn: jest.fn()
+}))
 import { plugin } from "../index"
 
 test.each([false, true])("returns a loading row and updates it after probe (failure: %s)", async failure => {
-  probeError = failure
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wox-query-"))
+  mockProbe.mockImplementationOnce(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20))
+    if (failure) throw new Error("probe failed")
+    return { stdout: JSON.stringify({ title: "Sample", duration: 65, formats: [{ format_id: "v", vcodec: "h264", acodec: "aac", height: 720 }] }), stderr: "" }
+  })
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wox query-"))
   const name = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp"
   const ffmpeg = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"
   await fs.writeFile(path.join(dir, name), "")
@@ -60,6 +58,7 @@ test.each([false, true])("returns a loading row and updates it after probe (fail
     expect(api.UpdateResult).not.toHaveBeenCalled()
     releaseSettings()
     await finished
+    expect(mockProbe).toHaveBeenLastCalledWith(path.join(dir, name), ["--dump-single-json", "--no-playlist", "--no-warnings", "--paths", `temp:${dir}`, "--", query.Search], expect.anything())
     expect(api.UpdateResult).toHaveBeenCalledWith(ctx, expect.objectContaining({ Id: result.Results[0].Id, Title: failure ? "i18n:fetch_error" : "Sample" }))
     expect(api.PushResults).not.toHaveBeenCalled()
     expect(api.RefreshQuery).toHaveBeenCalledTimes(failure ? 0 : 1)
