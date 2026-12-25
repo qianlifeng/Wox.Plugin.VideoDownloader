@@ -64,7 +64,7 @@ export function dependencyResult(name: Dependency, api: PublicAPI, cacheFolder: 
     Actions: [
       {
         Name: name === "yt-dlp" ? "i18n:download_ytdlp" : "i18n:download_ffmpeg",
-        Icon: icons.execute,
+        Icon: icons.download,
         PreventHideAfterAction: true,
         Action: async (ctx: Context, actionContext) => {
           if (installing.has(name)) return

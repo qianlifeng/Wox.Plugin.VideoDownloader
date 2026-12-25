@@ -304,7 +304,7 @@ export function formatResults(
       Actions: [
         {
           Name: "i18n:download",
-          Icon: icons.execute,
+          Icon: icons.download,
           PreventHideAfterAction: true,
           Action: async (ctx, actionContext) => {
             const key = JSON.stringify([url, f.format_id, trim.section])
@@ -342,7 +342,7 @@ export function formatResults(
               .finally(() => downloading.delete(key))
           }
         },
-        action("i18n:copy_url", icons.copy, async ctx => {
+        action("i18n:copy_url", icons.link, async ctx => {
           await api.Copy(ctx, { type: "text", text: url })
         }),
         action("i18n:open_page", icons.open, async () => open(info.webpage_url || url)),
@@ -370,7 +370,7 @@ function buildUpdateResult(ytdlp: string): Result {
       }
     },
     Actions: [
-      action("i18n:update_ytdlp", icons.execute, async c => {
+      action("i18n:update_ytdlp", icons.update, async c => {
         const currentYtdlp = await tool("yt-dlp")
         if (!currentYtdlp) {
           await api.Notify(c, await api.GetTranslation(c, "missing_ytdlp"))
@@ -428,7 +428,7 @@ async function resolveQuery(ctx: Context, q: Query): Promise<QueryResponse> {
       Score: 20000,
       Tails: duration ? [{ Type: "text", Text: duration }] : [],
       Actions: [
-        action("i18n:copy_url", icons.copy, async c => {
+        action("i18n:copy_url", icons.link, async c => {
           await api.Copy(c, { type: "text", text: input.url })
         }),
         action("i18n:open_page", icons.open, async () => open(info.webpage_url || input.url))
